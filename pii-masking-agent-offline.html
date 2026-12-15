@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PII masking agent (offline)</title>
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#16191c);--panel:light-dark(#d5dbe0,#22272c);--panel2:light-dark(#e6eaed,#1c2024);
+--ink:light-dark(#0b0c0d,#eef1f3);--mute:light-dark(#4a535b,#a3adb5);--line:light-dark(#b7c0c7,#353c43);
+--red:#e8251a;--redbg:light-dark(#fde4e2,#4a1714);--redink:light-dark(#a8140c,#ff9a92);--field:light-dark(#ffffff,#0f1214)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}
+h1,h2,h3{font-family:"Segoe UI",system-ui,-apple-system,Roboto,sans-serif;font-weight:700;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px);letter-spacing:-.01em}
+h2{font-size:20px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--ink);background:var(--bg);border-radius:6px;padding:9px 14px;min-height:44px;font-weight:600;font-size:15px}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+select,input[type=text]{background:var(--field);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-height:44px;font-size:16px}
+textarea{width:100%;min-height:340px;resize:vertical;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:14px;font:14px/1.5 ui-monospace,Consolas,Menlo,monospace}
+textarea.drag{border:2px dashed var(--red)}
+header{background:var(--ink);color:var(--bg)}
+header .w{display:flex;flex-wrap:wrap;gap:12px 32px;align-items:flex-end;justify-content:space-between;padding-block:28px 22px}
+header p{margin:6px 0 0;max-width:62ch;color:light-dark(#c9d0d6,#3b4248)}
+.lock{display:flex;gap:10px;align-items:center;font-size:14px;font-weight:600}
+.lock i{width:12px;height:12px;border-radius:50%;background:#2ecc71;display:inline-block}
+.lock.on i{background:var(--red)}
+.w{max-width:1240px;margin:0 auto;padding-inline:clamp(16px,3vw,28px)}
+main .w{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:20px;padding-block:22px}
+@media(max-width:900px){main .w{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border-radius:10px;padding:16px}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.bar .sp{flex:1}
+.tabs{display:flex;gap:0;border:1px solid var(--ink);border-radius:6px;overflow:hidden}
+.tabs button{border:0;border-radius:0;background:transparent}
+.tabs button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.stat{font-size:14px;color:var(--mute);margin:8px 0 0}
+.stat b{color:var(--ink)}
+.big{display:flex;gap:18px;flex-wrap:wrap;align-items:baseline;margin:2px 0 14px}
+.big strong{font:700 44px/1 "Segoe UI",system-ui,sans-serif;color:var(--red)}
+.big span{color:var(--mute);font-size:15px}
+.det{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px 10px;align-items:center}
+.det label{display:flex;gap:8px;align-items:center;font-weight:500;font-size:15px}
+.det small{display:block;color:var(--mute);font-size:13px;font-weight:400}
+.det select{min-height:38px;padding:4px 6px;font-size:14px}
+.det .n{font:600 14px "Segoe UI",system-ui,sans-serif;min-width:2.2em;text-align:right}
+.det .n.hit{color:var(--red)}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--red)}
+.seg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--ink);border-radius:6px;overflow:hidden;margin:8px 0 14px}
+.seg button{border:0;border-radius:0;background:transparent;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--red);color:#fff}
+.ex{font:13px ui-monospace,Consolas,Menlo,monospace;color:var(--mute);margin:-6px 0 14px}
+.side>*+*{margin-top:16px}
+.fld{display:grid;gap:4px;margin-bottom:10px;font-size:14px;font-weight:600}
+.fld span{font-weight:400;color:var(--mute);font-size:13px}
+.out{background:var(--field);border:1px solid var(--line);border-radius:8px;max-height:560px;overflow:auto}
+.out pre{margin:0;padding:14px;font:13px/1.5 ui-monospace,Consolas,Menlo,monospace;white-space:pre}
+.cmp{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+@media(max-width:600px){.cmp{grid-template-columns:minmax(0,1fr)}}
+.cmp h3{font-size:14px;margin:0 0 6px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;padding:6px 10px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--panel2);font-weight:600}
+td.m{background:var(--redbg);color:var(--redink)}
+mark{background:var(--redbg);color:var(--redink);border-radius:3px;padding:0 2px}
+.rows{display:grid;gap:6px}
+.rows div{display:grid;grid-template-columns:8.5em minmax(0,1fr) 2.5em;gap:8px;align-items:center;font-size:14px}
+.rows i{display:block;height:14px;background:var(--red);border-radius:2px}
+.rows b{text-align:right;font-weight:600}
+.find{margin-top:20px}
+.find td{white-space:normal;word-break:break-word}
+.find td:nth-child(4),.find td:nth-child(5){font-family:ui-monospace,Consolas,Menlo,monospace;font-size:12px}
+.via{font-size:12px;border:1px solid var(--line);border-radius:4px;padding:1px 6px;white-space:nowrap}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.ai{border-left:4px solid var(--red);padding-left:12px}
+.err{color:var(--redink);font-weight:600}
+.flist{max-height:220px;overflow:auto;margin-top:8px;display:grid;gap:4px}.flist div{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:8px;align-items:center;font-size:14px;background:var(--panel2);border-radius:6px;padding:4px 4px 4px 10px}.flist span{overflow-wrap:anywhere}.flist em{font-style:normal;font-size:12px;color:var(--mute)}.flist em.done{color:#1e8e4e}.flist button{min-height:36px;padding:4px 10px;font-size:13px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){.toast{transition:none}}
+.hide{display:none!important}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header><div class="w">
+  <div><h1>PII masking agent</h1>
+  <p>Connect a local input folder and output folder, or paste data. Personal data in JSON and CSV/TSV is masked on this computer and the masked files are written to your output folder.</p></div>
+  <div class="lock" id="lock"><i></i><span id="lockt">Offline: no network access, data stays on this computer</span></div>
+</div></header>
+
+<main><div class="w">
+<section>
+  <div class="card">
+    <div class="bar">
+      <div class="tabs" role="group" aria-label="View">
+        <button id="vIn" aria-pressed="true">Input</button>
+        <button id="vOut" aria-pressed="false">Masked</button>
+        <button id="vCmp" aria-pressed="false">Compare</button>
+      </div>
+      <span class="sp"></span>
+      <select id="fmt" aria-label="Data format">
+        <option value="auto">Auto-detect</option><option value="json">JSON / JSON Lines</option><option value="csv">CSV</option><option value="tsv">TSV</option>
+      </select>
+    </div>
+
+    <div id="pIn">
+      <div class="bar">
+        <button id="up">Upload file</button>
+        <input type="file" id="file" accept=".json,.jsonl,.ndjson,.csv,.tsv,.txt" class="hide">
+        <button id="sJson">JSON sample</button>
+        <button id="sCsv">CSV sample</button>
+        <button id="clr">Clear</button>
+      </div>
+      <textarea id="src" spellcheck="false" aria-label="Input data" placeholder="Paste JSON, JSON Lines, CSV or TSV here, or drop a file"></textarea>
+    </div>
+
+    <div id="pOut" class="hide">
+      <div class="bar">
+        <button class="pri" id="copy">Copy masked</button>
+        <button id="dl">Save masked</button>
+        <button id="rep">Copy report</button>
+      </div>
+      <div class="out" id="outBox"></div>
+    </div>
+
+    <div id="pCmp" class="hide"><div class="cmp">
+      <div><h3>Original</h3><div class="out"><pre id="cO"></pre></div></div>
+      <div><h3>Masked</h3><div class="out"><pre id="cM"></pre></div></div>
+    </div></div>
+
+    <p class="stat" id="stat"></p>
+  </div>
+
+  <div class="find">
+    <h2>What was found</h2>
+    <div class="scroll" id="findBox" style="margin-top:10px"></div>
+    <p class="note" id="findNote"></p>
+  </div>
+</section>
+
+<aside class="side">
+  <div class="card ai">
+    <h2>Local folders</h2>
+    <p class="note" style="color:var(--ink)">Pick where raw files come in and where masked files go. Each file is saved as <code>masked_&lt;name&gt;</code> with a <code>&lt;name&gt;.pii-report.json</code> beside it. The report holds no original values.</p>
+    <div class="bar" style="margin:12px 0 4px"><button id="inPick">Connect input folder</button><button id="outPick">Connect output folder</button></div>
+    <p class="note" id="inName">Input: not connected</p>
+    <p class="note" id="outName">Output: not connected</p>
+    <input type="file" id="dirIn" webkitdirectory multiple class="hide">
+    <div id="fileList" class="flist"></div>
+    <div class="bar" style="margin:12px 0 0"><button class="pri" id="runAll" disabled>Mask all new files</button><button id="rescan" disabled>Refresh</button></div>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-top:8px"><input type="checkbox" id="auto" disabled> Watch input folder and mask new files every 15 seconds</label>
+    <p class="note" id="fsNote"></p>
+  </div>
+  <div class="card">
+    <div class="big"><strong id="tot">0</strong><span id="totl">values masked</span></div>
+    <div class="rows" id="sum"></div>
+  </div>
+
+  <div class="card">
+    <h2>Masking strategy</h2>
+    <div class="seg" role="group" aria-label="Default strategy">
+      <button data-s="redact" aria-pressed="false">Redact</button>
+      <button data-s="partial" aria-pressed="true">Partial</button>
+      <button data-s="token" aria-pressed="false">Token</button>
+    </div>
+    <p class="ex" id="segEx"></p>
+    <label class="fld">Token secret
+      <input type="text" id="salt" autocomplete="off">
+      <span>Tokens are a keyed SHA-256 of the value. The same secret gives the same token for the same value, so masked datasets still join.</span>
+    </label>
+    <label class="fld">Also mask these fields
+      <input type="text" id="extra" placeholder="e.g. loan_id, employer" autocomplete="off">
+      <span>Comma separated JSON keys or column names. The whole value is masked.</span>
+    </label>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="strict" checked> Require valid Aadhaar and card checksums</label>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-bottom:10px">Detectors</h2>
+    <div class="det" id="det"></div>
+  </div>
+
+</aside>
+</div></main>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ---------- checksums ---------- */
+const VD=[[0,1,2,3,4,5,6,7,8,9],[1,2,3,4,0,6,7,8,9,5],[2,3,4,0,1,7,8,9,5,6],[3,4,0,1,2,8,9,5,6,7],[4,0,1,2,3,9,5,6,7,8],[5,9,8,7,6,0,4,3,2,1],[6,5,9,8,7,1,0,4,3,2],[7,6,5,9,8,2,1,0,4,3],[8,7,6,5,9,3,2,1,0,4],[9,8,7,6,5,4,3,2,1,0]];
+const VP=[[0,1,2,3,4,5,6,7,8,9],[1,5,7,6,2,8,3,0,9,4],[5,8,0,3,7,9,6,1,4,2],[8,9,1,6,0,4,3,5,2,7],[9,4,5,3,1,2,6,8,7,0],[4,2,8,6,5,7,3,9,0,1],[2,7,9,3,8,0,6,4,1,5],[7,0,4,6,9,1,3,2,5,8]];
+const verhoeff=s=>{let c=0;const a=s.replace(/\D/g,'').split('').reverse().map(Number);a.forEach((d,i)=>c=VD[c][VP[i%8][d]]);return c===0};
+const luhn=s=>{const a=s.replace(/\D/g,'');if(a.length<13||a.length>19)return false;let sum=0;for(let i=0;i<a.length;i++){let d=+a[a.length-1-i];if(i%2){d*=2;if(d>9)d-=9}sum+=d}return sum%10===0};
+
+/* ---------- sha256 (sync) ---------- */
+const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
+function sha256(str){
+  const b=new TextEncoder().encode(str),l=b.length,n=((l+9+63)>>6)<<6,m=new Uint8Array(n);m.set(b);m[l]=0x80;
+  const dv=new DataView(m.buffer);dv.setUint32(n-4,l*8>>>0);dv.setUint32(n-8,Math.floor(l/0x20000000));
+  let h=[0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19];const w=new Uint32Array(64);
+  const r=(x,k)=>(x>>>k)|(x<<(32-k));
+  for(let o=0;o<n;o+=64){
+    for(let i=0;i<16;i++)w[i]=dv.getUint32(o+i*4);
+    for(let i=16;i<64;i++){const s0=r(w[i-15],7)^r(w[i-15],18)^(w[i-15]>>>3),s1=r(w[i-2],17)^r(w[i-2],19)^(w[i-2]>>>10);w[i]=(w[i-16]+s0+w[i-7]+s1)>>>0}
+    let [a,b2,c,d,e,f,g,hh]=h;
+    for(let i=0;i<64;i++){const S1=r(e,6)^r(e,11)^r(e,25),ch=(e&f)^(~e&g),t1=(hh+S1+ch+K[i]+w[i])>>>0,S0=r(a,2)^r(a,13)^r(a,22),mj=(a&b2)^(a&c)^(b2&c),t2=(S0+mj)>>>0;hh=g;g=f;f=e;e=(d+t1)>>>0;d=c;c=b2;b2=a;a=(t1+t2)>>>0}
+    h=[h[0]+a,h[1]+b2,h[2]+c,h[3]+d,h[4]+e,h[5]+f,h[6]+g,h[7]+hh].map(x=>x>>>0);
+  }
+  return h.map(x=>x.toString(16).padStart(8,'0')).join('');
+}
+
+/* ---------- PII types ---------- */
+const NOTPERSON=/(bank|branch|company|business|firm|product|file|scheme|city|state|country|employer|shop|brand|lender|user_?agent|device)/;
+const T=[
+ {id:'EMAIL',label:'Email',hint:'name@domain.com',re:/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g,key:/e_?mail/},
+ {id:'GSTIN',label:'GSTIN',hint:'22AAAAA0000A1Z5',re:/\b\d{2}[A-Z]{5}\d{4}[A-Z][1-9A-Z]Z[0-9A-Z]\b/gi,key:/gst/},
+ {id:'PAN',label:'PAN',hint:'ABCPK1234L',re:/\b[A-Z]{3}[ABCFGHLJPTK][A-Z]\d{4}[A-Z]\b/gi,key:/(^|_)pan(_|$)|pan_?(no|num|card)/},
+ {id:'CARD',label:'Card number',hint:'Luhn-checked, 13 to 19 digits',re:/\b(?:\d[ -]?){12,18}\d\b/g,chk:s=>!S.strict||luhn(s),key:/card_?(no|num)|credit_?card|debit_?card/},
+ {id:'AADHAAR',label:'Aadhaar',hint:'12 digits, Verhoeff-checked',re:/\b[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}\b/g,chk:s=>!S.strict||verhoeff(s),key:/aadh?aa?r|uid(_|$)/},
+ {id:'ACCOUNT',label:'Bank account',hint:'by field name, or "A/c" in text',re:/(?:a\/c|acc(?:oun)?t?\.?\s*(?:no|number|num)?\.?)[\s:#-]*(\d{9,18})\b/gi,grp:1,key:/acc(oun)?t?_?(no|num|number)|account|a\/c|bank_?acc/},
+ {id:'PHONE',label:'Phone',hint:'+91 98xxxxxxxx, 0 prefix',re:/(?<![\d+])(?:\+91[\s-]?|91[\s-]|0)?[6-9]\d{4}[\s-]?\d{5}(?!\d)/g,key:/phone|mobile|(^|_)mob(_|$)|contact_?(no|num)|whatsapp|(^|_)tel(_|$)/},
+ {id:'IFSC',label:'IFSC',hint:'HDFC0001234',re:/\b[A-Z]{4}0[A-Z0-9]{6}\b/g,key:/ifsc/},
+ {id:'UPI',label:'UPI ID',hint:'name@okbank',re:/\b[A-Za-z0-9._-]{2,}@[A-Za-z]{2,}\b/g,key:/(^|_)upi/},
+ {id:'VOTER',label:'Voter ID',hint:'ABC1234567',re:/\b[A-Z]{3}\d{7}\b/g,key:/voter|epic/},
+ {id:'PASSPORT',label:'Passport',hint:'by field name',key:/passport/},
+ {id:'DOB',label:'Date of birth',hint:'by field name, or "DOB" in text',re:/(?:d\.?o\.?b\.?|date of birth|born on)[\s:.-]*(\d{1,2}[\/.-]\d{1,2}[\/.-]\d{2,4}|\d{4}-\d{2}-\d{2})/gi,grp:1,key:/(^|_)dob(_|$)|birth|birthday/},
+ {id:'IP',label:'IP address',hint:'IPv4',re:/\b(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)\b/g,key:/(^|_)ip(_|$)|ip_?addr/},
+ {id:'NAME',label:'Person name',hint:'by field name, or Claude scan',key:/(^|_)(full_?)?name(_|$)|first_?name|last_?name|middle_?name|surname|father|mother|spouse|nominee|guarantor|applicant|borrower|customer_?name|contact_?person/,nokey:NOTPERSON},
+ {id:'ADDRESS',label:'Address',hint:'by field name, or Claude scan',key:/address|(^|_)addr|street|locality|landmark|house/,nokey:/email|ip_?addr|mac/},
+ {id:'PINCODE',label:'PIN code',hint:'by field name',key:/pin_?code|(^|_)pin(_|$)|zip|postal/},
+ {id:'OTHER',label:'Other (Claude)',hint:'found by Claude scan'},
+ {id:'CUSTOM',label:'Custom fields',hint:'fields you listed above'}
+];
+const byId=Object.fromEntries(T.map(t=>[t.id,t]));
+const S={def:'partial',per:{},on:Object.fromEntries(T.map(t=>[t.id,true])),salt:'',extra:[],strict:true,fmt:'auto',view:'in'};
+try{const sv=JSON.parse(localStorage.getItem('pii-mask-settings')||'null');if(sv)Object.assign(S,{def:sv.def||S.def,per:sv.per||{},on:{...S.on,...(sv.on||{})},salt:sv.salt||'',extra:sv.extra||[],strict:sv.strict!==false})}catch(e){}
+if(!S.salt){const a=new Uint8Array(12);crypto.getRandomValues(a);S.salt=[...a].map(x=>x.toString(16).padStart(2,'0')).join('')}
+const save=()=>{try{localStorage.setItem('pii-mask-settings',JSON.stringify({def:S.def,per:S.per,on:S.on,salt:S.salt,extra:S.extra,strict:S.strict}))}catch(e){}};
+
+/* ---------- masking ---------- */
+const keepLast=(s,n)=>{let left=s.replace(/[^A-Za-z0-9]/g,'').length-n;return s.replace(/[A-Za-z0-9]/g,c=>left-->0?'*':c)};
+const partial={
+ EMAIL:s=>{const i=s.indexOf('@');return i<1?keepLast(s,0):s[0]+'***'+s.slice(i)},
+ UPI:s=>{const i=s.indexOf('@');return i<1?keepLast(s,0):s[0]+'***'+s.slice(i)},
+ IFSC:s=>s.slice(0,4)+keepLast(s.slice(4),0),
+ IP:s=>s.replace(/^(\d+\.\d+)\.\d+\.\d+$/,'$1.*.*'),
+ NAME:s=>s.split(/(\s+)/).map(w=>/\S/.test(w)?w[0]+'***':w).join(''),
+ ADDRESS:s=>{const p=s.split(',');return p.length>1?'***, '+p[p.length-1].trim():'***'},
+ PINCODE:s=>{const d=s.trim();return /^\d{6}$/.test(d)?d.slice(0,3)+'***':keepLast(s,0)},
+ DOB:s=>{let o=s.replace(/\b(\d{4})-\d{1,2}-\d{1,2}/,'$1-**-**');if(o!==s)return o;o=s.replace(/\b\d{1,2}([\/.-])\d{1,2}\1(\d{4})\b/,'**$1**$1$2');return o!==s?o:keepLast(s,0)},
+ OTHER:s=>keepLast(s,0)
+};
+const normFor=(id,v)=>['EMAIL','UPI','NAME','ADDRESS','OTHER','CUSTOM'].includes(id)?v.trim().toLowerCase().replace(/\s+/g,' '):v.replace(/[^A-Za-z0-9]/g,'').toUpperCase();
+const tokCache=new Map();
+function maskValue(id,v){
+  const st=S.per[id]||S.def;
+  if(st==='redact')return '['+id+']';
+  if(st==='token'){const k=S.salt+'|'+id+'|'+normFor(id,v);let t=tokCache.get(k);if(!t){t=id+'_'+sha256(k).slice(0,12);tokCache.set(k,t)}return t}
+  return (partial[id]||(x=>keepLast(x,4)))(v);
+}
+const normKey=k=>String(k).toLowerCase().replace(/[\s\-.]+/g,'_');
+function keyType(k){
+  if(k==null)return null;const nk=normKey(k);
+  if(S.extra.includes(nk))return S.on.CUSTOM?'CUSTOM':null;
+  for(const t of T)if(t.key&&S.on[t.id]&&t.key.test(nk)&&!(t.nokey&&t.nokey.test(nk)))return t.id;
+  return null;
+}
+let AI=new Map(); // path -> [{text,type}]
+
+/* returns {out, hits:[{type,orig,masked,via}]} */
+function maskString(s,key,path){
+  if(s==='')return {out:s,hits:[]};
+  const kt=keyType(key);
+  if(kt){const m=maskValue(kt,s);return {out:m,hits:[{type:kt,orig:s,masked:m,via:'field'}]}}
+  const rs=[];
+  const free=(a,b)=>rs.every(r=>b<=r.a||a>=r.b);
+  for(const t of T){
+    if(!t.re||!S.on[t.id])continue;
+    t.re.lastIndex=0;let m;
+    while((m=t.re.exec(s))){
+      if(m[0]==='') {t.re.lastIndex++;continue}
+      let txt=m[0],a=m.index;
+      if(t.grp){txt=m[t.grp];a=m.index+m[0].lastIndexOf(txt)}
+      const b=a+txt.length;
+      if(t.chk&&!t.chk(txt))continue;
+      if(free(a,b))rs.push({a,b,type:t.id,via:'rule'});
+    }
+  }
+  for(const sp of (AI.get(path)||[])){
+    if(!S.on[sp.type])continue;
+    let i=0;while(sp.text&&(i=s.indexOf(sp.text,i))>-1){const b=i+sp.text.length;if(free(i,b))rs.push({a:i,b,type:sp.type,via:'Claude'});i=b}
+  }
+  if(!rs.length)return {out:s,hits:[]};
+  rs.sort((x,y)=>x.a-y.a);
+  let out='',p=0;const hits=[];
+  for(const r of rs){const o=s.slice(r.a,r.b),m=maskValue(r.type,o);out+=s.slice(p,r.a)+m;p=r.b;hits.push({type:r.type,orig:o,masked:m,via:r.via})}
+  return {out:out+s.slice(p),hits};
+}
+
+/* ---------- parsing ---------- */
+function parseDelim(text,d){
+  const rows=[];let row=[],f='',q=false,i=0;
+  for(;i<text.length;i++){
+    const c=text[i];
+    if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"'&&f==='')q=true;
+    else if(c===d){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+    else f+=c;
+  }
+  if(f!==''||row.length){row.push(f);rows.push(row)}
+  return rows.filter(r=>!(r.length===1&&r[0]===''));
+}
+const qf=(v,d)=>/["\n\r]/.test(v)||v.includes(d)||/^\s|\s$/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;
+const toDelim=(rows,d)=>rows.map(r=>r.map(v=>qf(v,d)).join(d)).join('\n');
+function sniff(text){
+  const t=text.trim();if(!t)return null;
+  if(/^[\[{]/.test(t)){try{JSON.parse(t);return 'json'}catch(e){}
+    const ls=t.split(/\r?\n/).filter(x=>x.trim());try{ls.forEach(l=>JSON.parse(l));return 'jsonl'}catch(e){} return 'badjson'}
+  const first=t.split(/\r?\n/,1)[0];
+  const c={',':(first.match(/,/g)||[]).length,'\t':(first.match(/\t/g)||[]).length,';':(first.match(/;/g)||[]).length,'|':(first.match(/\|/g)||[]).length};
+  const best=Object.entries(c).sort((a,b)=>b[1]-a[1])[0];
+  if(!best[1])return 'text';
+  return best[0]==='\t'?'tsv':best[0]===','?'csv':'csv:'+best[0];
+}
+
+/* ---------- run ---------- */
+let R=null;
+function run(){R=processText($('src').value,S.fmt);render()}
+function processText(text,fmt){
+  tokCache.clear();let R;
+  let kind=fmt==='auto'?sniff(text):fmt;
+  if(fmt==='json'){const k=sniff(text);kind=(k==='jsonl'?'jsonl':'json')}
+  const hits=[];const add=(loc,h)=>h.forEach(x=>hits.push({loc,...x}));
+  R={kind,hits,text};
+  try{
+    if(!kind){R.err=''}
+    else if(kind==='badjson')throw new Error('This looks like JSON but does not parse. Check for a missing comma or quote.');
+    else if(kind==='json'||kind==='jsonl'){
+      const docs=kind==='json'?[JSON.parse(text)]:text.split(/\r?\n/).filter(x=>x.trim()).map(l=>JSON.parse(l));
+      const walk=(v,key,path)=>{
+        if(Array.isArray(v))return v.map((x,i)=>walk(x,key,path+'['+i+']'));
+        if(v&&typeof v==='object'){const o={};for(const k of Object.keys(v))o[k]=walk(v[k],k,path+(/^[A-Za-z_$][\w$]*$/.test(k)?'.'+k:'['+JSON.stringify(k)+']'));return o}
+        if(typeof v==='string'||typeof v==='number'){const s=String(v),r=maskString(s,key,path);add(path,r.hits);return r.hits.length?r.out:v}
+        return v;
+      };
+      const out=docs.map((d,i)=>walk(d,null,kind==='jsonl'?'line '+(i+1)+' $':'$'));
+      R.out=kind==='json'?JSON.stringify(out[0],null,2):out.map(o=>JSON.stringify(o)).join('\n');
+      R.orig=kind==='json'?JSON.stringify(docs[0],null,2):text.trim();
+      R.records=kind==='json'?(Array.isArray(docs[0])?docs[0].length:1):docs.length;
+      R.paths=[];const collect=(v,key,path)=>{if(Array.isArray(v))v.forEach((x,i)=>collect(x,key,path+'['+i+']'));else if(v&&typeof v==='object')Object.keys(v).forEach(k=>collect(v[k],k,path+(/^[A-Za-z_$][\w$]*$/.test(k)?'.'+k:'['+JSON.stringify(k)+']')));else if(typeof v==='string')R.paths.push({path,key,v})};
+      docs.forEach((d,i)=>collect(d,null,kind==='jsonl'?'line '+(i+1)+' $':'$'));
+    } else if(kind==='text'){
+      const r=maskString(text,null,'text');add('text',r.hits);R.out=r.out;R.orig=text;R.records=1;R.paths=[{path:'text',key:null,v:text}];
+    } else {
+      const d=kind==='tsv'?'\t':kind==='csv'?',':kind.slice(4);R.delim=d;
+      const rows=parseDelim(text,d);const head=rows[0]||[];
+      const body=rows.slice(1).map((r,ri)=>r.map((v,ci)=>{const loc='row '+(ri+1)+' · '+(head[ci]||'col '+(ci+1));const m=maskString(v,head[ci],loc);add(loc,m.hits);return {v,o:m.out,hit:m.hits.length>0}}));
+      R.head=head;R.body=body;R.records=body.length;
+      R.out=toDelim([head,...body.map(r=>r.map(c=>c.o))],d);R.orig=toDelim(rows,d);
+      R.paths=[];body.forEach((r,ri)=>r.forEach((c,ci)=>R.paths.push({path:'row '+(ri+1)+' · '+(head[ci]||'col '+(ci+1)),key:head[ci],v:c.v})));
+    }
+  }catch(e){R.err=e.message;R.out=''}
+  return R;
+}
+
+/* ---------- render ---------- */
+const FMTN={json:'JSON',jsonl:'JSON Lines',csv:'CSV',tsv:'TSV',text:'plain text'};
+function render(){
+  const counts={};R.hits.forEach(h=>counts[h.type]=(counts[h.type]||0)+1);
+  $('tot').textContent=R.hits.length;$('totl').textContent=R.hits.length===1?'value masked':'values masked';
+  const ent=Object.entries(counts).sort((a,b)=>b[1]-a[1]),mx=ent[0]?ent[0][1]:1;
+  $('sum').innerHTML=ent.length?ent.map(([k,n])=>`<div><span>${esc(byId[k].label)}</span><i style="width:${Math.max(4,n/mx*100)}%"></i><b>${n}</b></div>`).join(''):'<p class="note" style="margin:0">No personal data found yet.</p>';
+  T.forEach(t=>{const e=$('n_'+t.id);if(e){e.textContent=counts[t.id]||0;e.classList.toggle('hit',!!counts[t.id])}});
+  const kn=R.kind?(FMTN[R.kind]||'delimited ('+esc(R.kind.slice(4))+')'):'';
+  $('stat').innerHTML=R.err?`<span class="err">${esc(R.err)}</span>`:!R.kind?'Paste data or load a sample to begin.':`Read as <b>${kn}</b> · ${R.head?`<b>${R.records}</b> rows · `:''}<b>${(R.paths||[]).length}</b> text values scanned · <b>${R.hits.length}</b> masked`;
+  // output
+  const box=$('outBox');
+  if(R.body){
+    const lim=300;
+    box.innerHTML=`<table><thead><tr>${R.head.map(h=>`<th>${esc(h)}</th>`).join('')}</tr></thead><tbody>${R.body.slice(0,lim).map(r=>`<tr>${r.map(c=>c.hit?`<td class="m" title="${esc(c.v)}">${esc(c.o)}</td>`:`<td>${esc(c.v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`+(R.body.length>lim?`<p class="note" style="padding:0 14px 12px">Showing the first ${lim} of ${R.body.length} rows. Copy and download include all rows.</p>`:'');
+  } else box.innerHTML=`<pre>${esc(R.out||'')}</pre>`;
+  const cut=s=>s.length>200000?s.slice(0,200000)+'\n…':s;
+  $('cO').textContent=cut(R.orig||'');$('cM').textContent=cut(R.out||'');
+  // findings
+  const lim=400;
+  $('findBox').innerHTML=R.hits.length?`<table class="stack"><thead><tr><th>Where</th><th>Type</th><th>Found by</th><th>Original</th><th>Masked</th></tr></thead><tbody>${R.hits.slice(0,lim).map(h=>`<tr><td>${esc(h.loc)}</td><td>${esc(byId[h.type].label)}</td><td><span class="via">${esc(h.via==='field'?'field name':h.via)}</span></td><td>${esc(h.orig)}</td><td><mark>${esc(h.masked)}</mark></td></tr>`).join('')}</tbody></table>`:'<p class="note">Nothing masked yet.</p>';
+  $('findNote').textContent=R.hits.length>lim?`Showing the first ${lim} of ${R.hits.length} findings.`:'';
+}
+const extFor=(R)=>!R?'txt':R.kind==='json'?'json':R.kind==='jsonl'?'jsonl':R.kind==='tsv'?'tsv':R.kind==='csv'||(R.kind&&R.kind.startsWith('csv:'))?'csv':'txt';
+
+function renderDet(){
+  $('det').innerHTML=T.map(t=>`<label for="on_${t.id}"><input type="checkbox" id="on_${t.id}" ${S.on[t.id]?'checked':''}><span>${esc(t.label)}<small>${esc(t.hint)}</small></span></label><span></span>
+  <select id="st_${t.id}" aria-label="${esc(t.label)} strategy"><option value="">Default</option><option value="redact">Redact</option><option value="partial">Partial</option><option value="token">Token</option></select><span class="n" id="n_${t.id}">0</span>`).join('');
+  T.forEach(t=>{$('st_'+t.id).value=S.per[t.id]||'';
+    $('on_'+t.id).addEventListener('change',e=>{S.on[t.id]=e.target.checked;save();run()});
+    $('st_'+t.id).addEventListener('change',e=>{if(e.target.value)S.per[t.id]=e.target.value;else delete S.per[t.id];save();run()})});
+}
+const EX={redact:'ABCPK1234L → [PAN]',partial:'ABCPK1234L → ******234L',token:'ABCPK1234L → PAN_'+'…'};
+function renderSeg(){document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===S.def));
+  $('segEx').textContent=S.def==='token'?'ABCPK1234L → PAN_'+sha256(S.salt+'|PAN|ABCPK1234L').slice(0,12):EX[S.def]}
+
+function setView(v){S.view=v;[['in','vIn','pIn'],['out','vOut','pOut'],['cmp','vCmp','pCmp']].forEach(([k,b,p])=>{$(b).setAttribute('aria-pressed',k===v);$(p).classList.toggle('hide',k!==v)})}
+
+let tm;const toast=m=>{const t=$('toast');t.textContent=m;t.classList.add('on');clearTimeout(tm);tm=setTimeout(()=>t.classList.remove('on'),2200)};
+async function copy(txt,msg){try{await navigator.clipboard.writeText(txt);toast(msg)}catch(e){toast('Copy was blocked. Select the text in Compare and copy it.')}}
+
+/* ---------- samples (synthetic data) ---------- */
+const SJ={applications:[
+ {application_id:"APP-20931",applicant:{full_name:"Ritika Sharma",dob:"14/03/1988",pan:"BQKPS4821M",aadhaar:"4918 2736 4507",mobile:"+91 98201 44763",email:"ritika.sharma88@gmail.com",address:"Flat 12B, Shanti Apartments, Andheri East, Mumbai, 400069"},
+  business:{business_name:"Sharma Textiles",gstin:"27BQKPS4821M1Z3",vintage_years:6},
+  bank:{bank_name:"HDFC Bank",account_no:"50100234567812",ifsc:"HDFC0001234",upi:"ritika.s@okhdfcbank"},
+  loan:{amount:500000,tenure_months:24},
+  remarks:"Spoke to applicant, co-applicant Arjun Mehta confirmed. Alt contact 9876501234. Visited shop near Lokhandwala Market.",
+  device:{ip:"103.21.58.14"}},
+ {application_id:"APP-20932",applicant:{full_name:"Mohammed Irfan Khan",dob:"1979-11-02",pan:"AHJPK7710Q",aadhaar:"357209184637",mobile:"07042218890",email:"irfan.khan@yahoo.co.in",address:"H.No 4-1-22, Banjara Hills Road 3, Hyderabad, 500034"},
+  business:{business_name:"Khan Auto Spares",gstin:"36AHJPK7710Q1Z8",vintage_years:11},
+  bank:{bank_name:"ICICI Bank",account_no:"002301556789",ifsc:"ICIC0000023",upi:"irfankhan@ybl"},
+  loan:{amount:1200000,tenure_months:36},
+  remarks:"Card on file 4111 1111 1111 1111 for processing fee. Guarantor is his brother Salim Khan, DOB 05/07/1983.",
+  device:{ip:"49.36.112.201"}}
+]};
+const SC=`customer_id,customer_name,father_name,pan_no,aadhaar_no,mobile,email,dob,city,pincode,account_number,ifsc_code,loan_amount,notes
+LK-10441,Anjali Verma,Suresh Verma,CPZPV2210K,8273 6410 9528,9811023456,anjali.verma@outlook.com,22/08/1992,Delhi,110034,3412098765,SBIN0004567,250000,"KYC done, alternate no. +91 99100 22334"
+LK-10442,Rahul Nair,Gopal Nair,DKLPN5532B,610473829157,8899001122,rahul.nair91@gmail.com,1991-01-30,Kochi,682016,91234567890,FDRL0001122,400000,Prefers WhatsApp; UPI rahulnair@okaxis
+LK-10443,Priya Deshmukh,Vijay Deshmukh,EFRPD8841H,491827364507,07720033445,priya.d@rediffmail.com,03/12/1985,Pune,411038,50100998877665,HDFC0000999,750000,"Met at branch with husband Amit Deshmukh, A/c 50100998877665 verified"`;
+
+/* ---------- events ---------- */
+let deb,curName=null;
+$('src').addEventListener('input',()=>{curName=null;AI=new Map();clearTimeout(deb);deb=setTimeout(run,250)});
+$('fmt').addEventListener('change',e=>{S.fmt=e.target.value;run()});
+$('sJson').addEventListener('click',()=>{curName=null;$('src').value=JSON.stringify(SJ,null,2);AI=new Map();run()});
+$('sCsv').addEventListener('click',()=>{curName=null;$('src').value=SC;AI=new Map();run()});
+$('clr').addEventListener('click',()=>{$('src').value='';AI=new Map();run();$('src').focus()});
+$('up').addEventListener('click',()=>$('file').click());
+const readFile=f=>{if(!f)return;const r=new FileReader();r.onload=()=>{$('src').value=r.result;AI=new Map();const ext=(f.name.split('.').pop()||'').toLowerCase();S.fmt=ext==='tsv'?'tsv':ext==='csv'?'csv':/^(json|jsonl|ndjson)$/.test(ext)?'json':'auto';$('fmt').value=S.fmt;run();toast('Loaded '+f.name)};r.readAsText(f)};
+$('file').addEventListener('change',e=>{readFile(e.target.files[0]);e.target.value=''});
+const ta=$('src');
+ta.addEventListener('dragover',e=>{e.preventDefault();ta.classList.add('drag')});
+ta.addEventListener('dragleave',()=>ta.classList.remove('drag'));
+ta.addEventListener('drop',e=>{e.preventDefault();ta.classList.remove('drag');readFile(e.dataTransfer.files[0])});
+$('vIn').addEventListener('click',()=>setView('in'));
+$('vOut').addEventListener('click',()=>setView('out'));
+$('vCmp').addEventListener('click',()=>setView('cmp'));
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{S.def=b.dataset.s;save();renderSeg();run()}));
+$('salt').value=S.salt;$('salt').addEventListener('input',e=>{S.salt=e.target.value;save();renderSeg();clearTimeout(deb);deb=setTimeout(run,250)});
+$('extra').value=S.extra.join(', ');$('extra').addEventListener('input',e=>{S.extra=e.target.value.split(',').map(normKey).map(x=>x.replace(/^_+|_+$/g,'')).filter(Boolean);save();clearTimeout(deb);deb=setTimeout(run,300)});
+$('strict').checked=S.strict;$('strict').addEventListener('change',e=>{S.strict=e.target.checked;save();run()});
+$('copy').addEventListener('click',()=>R&&R.out&&copy(R.out,'Masked data copied'));
+const report=(R,name)=>{const c={};R.hits.forEach(h=>c[h.type]=(c[h.type]||0)+1);
+  return JSON.stringify({source:name||'pasted input',processed_at:new Date().toString(),format:R.kind,records:R.records,masked_values:R.hits.length,by_type:c,strategy:{default:S.def,overrides:S.per},findings:R.hits.map(h=>({where:h.loc,type:h.type,found_by:h.via,masked:h.masked}))},null,2)};
+$('rep').addEventListener('click',()=>{if(!R)return;copy(report(R,curName),'Report copied (no original values)')});
+
+/* ---------- local folders ---------- */
+const hasFS='showDirectoryPicker' in window;
+const OKEXT=/\.(json|jsonl|ndjson|csv|tsv|txt)$/i;
+const fmtFromExt=n=>{const e=(n.split('.').pop()||'').toLowerCase();return e==='tsv'?'tsv':e==='csv'?'csv':/^(json|jsonl|ndjson)$/.test(e)?'json':'auto'};
+let inDir=null,outDir=null,fbFiles=[],files=[],busy=false,autoT=null;const doneMem=new Set();
+const idb=(mode,fn)=>new Promise((res,rej)=>{let r;try{r=indexedDB.open('pii-mask-offline',1)}catch(e){return rej(e)}
+  r.onupgradeneeded=()=>r.result.createObjectStore('h');
+  r.onerror=()=>rej(r.error);
+  r.onsuccess=()=>{const tx=r.result.transaction('h',mode),q=fn(tx.objectStore('h'));tx.oncomplete=()=>res(q&&q.result);tx.onerror=()=>rej(tx.error)}});
+const putH=(k,v)=>idb('readwrite',s=>s.put(v,k)).catch(()=>{});
+const getH=k=>idb('readonly',s=>s.get(k)).catch(()=>null);
+async function perm(h,mode,ask){const o={mode};if(await h.queryPermission(o)==='granted')return true;if(!ask)return false;return (await h.requestPermission(o))==='granted'}
+
+function fsUI(){
+  $('inName').textContent='Input: '+(inDir?inDir.name:fbFiles.length?fbFiles.length+' files selected':'not connected');
+  $('outName').textContent='Output: '+(outDir?outDir.name:hasFS?'not connected (masked files will download instead)':'this browser can only download masked files');
+  const any=!!(inDir||fbFiles.length);
+  $('runAll').disabled=!any||busy;$('rescan').disabled=!inDir;
+  $('auto').disabled=!(inDir&&outDir);if($('auto').disabled&&$('auto').checked){$('auto').checked=false;clearInterval(autoT)}
+  $('dl').textContent=outDir?'Save to output folder':'Download masked';
+}
+async function exists(name){if(!outDir)return doneMem.has(name);try{await outDir.getFileHandle('masked_'+name);return true}catch(e){return false}}
+async function listFiles(){
+  files=[];
+  if(inDir){for await(const h of inDir.values())if(h.kind==='file'&&OKEXT.test(h.name)&&!h.name.startsWith('masked_')&&!h.name.endsWith('.pii-report.json'))files.push({name:h.name,get:()=>h.getFile()})}
+  else files=fbFiles.filter(f=>OKEXT.test(f.name)).map(f=>({name:f.name,get:async()=>f}));
+  files.sort((a,b)=>a.name.localeCompare(b.name));
+  for(const f of files)f.done=await exists(f.name);
+  renderFiles();
+}
+function renderFiles(){
+  const box=$('fileList');
+  if(!files.length){box.innerHTML=(inDir||fbFiles.length)?'<p class="note" style="margin:0">No .json, .jsonl, .csv, .tsv or .txt files in this folder.</p>':'';fsUI();return}
+  box.innerHTML=files.map((f,i)=>`<div><span>${esc(f.name)}</span><em class="${f.done?'done':''}">${f.err?'error':f.done?'masked':'new'}</em><span style="display:flex;gap:4px"><button data-o="${i}">Open</button><button data-m="${i}">Mask</button></span></div>`).join('');
+  box.querySelectorAll('[data-o]').forEach(b=>b.addEventListener('click',()=>openFile(files[+b.dataset.o])));
+  box.querySelectorAll('[data-m]').forEach(b=>b.addEventListener('click',()=>maskFile(files[+b.dataset.m],true)));
+  fsUI();
+}
+async function openFile(f){const t=await (await f.get()).text();$('src').value=t;AI=new Map();S.fmt=fmtFromExt(f.name);$('fmt').value=S.fmt;curName=f.name;run();setView('out');toast('Opened '+f.name)}
+async function writeOut(name,data){
+  if(outDir){if(!(await perm(outDir,'readwrite',true)))throw new Error('No write permission for the output folder');
+    const fh=await outDir.getFileHandle(name,{create:true}),w=await fh.createWritable();await w.write(data);await w.close();return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type:'text/plain'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1000);
+}
+async function maskFile(f,show){
+  try{const t=await (await f.get()).text();const r=processText(t,fmtFromExt(f.name));
+    if(r.err||!r.kind)throw new Error(r.err||'Empty file');
+    await writeOut('masked_'+f.name,r.out);await writeOut(f.name+'.pii-report.json',report(r,f.name));
+    f.done=true;f.err=false;doneMem.add(f.name);if(show)toast(`Masked ${r.hits.length} values in ${f.name}`);return r.hits.length;
+  }catch(e){f.err=true;$('fsNote').textContent=f.name+': '+e.message;return -1}
+  finally{renderFiles()}
+}
+async function runAll(quiet){
+  if(busy)return;busy=true;fsUI();let n=0,v=0;
+  try{if(inDir)await listFiles();
+    for(const f of files.filter(x=>!x.done)){const k=await maskFile(f,false);if(k>=0){n++;v+=k}}}
+  finally{busy=false;fsUI()}
+  const msg=n?`Masked ${v} ${v===1?"value":"values"} across ${n} ${n===1?'file':'files'} at ${new Date().toLocaleTimeString()}.`:'No new files to mask.';
+  if(n||!quiet)$('fsNote').textContent=msg;if(!quiet)toast(msg);
+}
+$('inPick').addEventListener('click',async()=>{
+  if(!hasFS){$('dirIn').click();return}
+  try{inDir=await window.showDirectoryPicker({id:'pii-in',mode:'read'});putH('in',inDir);await listFiles()}catch(e){if(e.name!=='AbortError')$('fsNote').textContent=e.message}
+});
+$('dirIn').addEventListener('change',e=>{fbFiles=[...e.target.files].filter(f=>!f.webkitRelativePath||f.webkitRelativePath.split('/').length===2);inDir=null;listFiles()});
+$('outPick').addEventListener('click',async()=>{
+  if(!hasFS){$('fsNote').textContent='This browser cannot write to folders. Use Chrome or Edge, or masked files will be downloaded.';return}
+  try{outDir=await window.showDirectoryPicker({id:'pii-out',mode:'readwrite'});putH('out',outDir);if(inDir||fbFiles.length)await listFiles();fsUI()}catch(e){if(e.name!=='AbortError')$('fsNote').textContent=e.message}
+});
+$('runAll').addEventListener('click',()=>runAll(false));
+$('rescan').addEventListener('click',()=>listFiles());
+$('auto').addEventListener('change',e=>{clearInterval(autoT);if(e.target.checked){runAll(true);autoT=setInterval(()=>runAll(true),15000);$('fsNote').textContent='Watching '+inDir.name+' for new files. Keep this tab open.'}else $('fsNote').textContent='Stopped watching.'});
+$('dl').addEventListener('click',async()=>{if(!R||!R.out)return;
+  const base=curName||('data_'+new Date().toISOString().slice(0,19).replace(/[:T]/g,'-')+'.'+extFor(R));
+  try{await writeOut('masked_'+base,R.out);await writeOut(base+'.pii-report.json',report(R,base));toast(outDir?'Saved masked_'+base+' to '+outDir.name:'Downloaded masked_'+base);if(inDir)listFiles()}catch(e){toast(e.message)}});
+if(!hasFS)$('fsNote').textContent='This browser can read a folder but not write one. Masked files will download. Chrome or Edge can write straight to an output folder.';
+/* reconnect folders from last time */
+(async()=>{if(!hasFS)return;const i=await getH('in'),o=await getH('out');
+  const re=[];
+  if(i){if(await perm(i,'read',false)){inDir=i;await listFiles()}else re.push(['in',i])}
+  if(o){if(await perm(o,'readwrite',false))outDir=o;else re.push(['out',o])}
+  fsUI();
+  if(re.length){const b=document.createElement('button');b.className='pri';b.textContent='Reconnect '+re.map(x=>x[1].name).join(' and ');
+    b.addEventListener('click',async()=>{for(const [k,h] of re){if(await perm(h,k==='in'?'read':'readwrite',true)){if(k==='in')inDir=h;else outDir=h}}b.remove();if(inDir)await listFiles();fsUI()});
+    $('fileList').before(b)}
+})();
+fsUI();
+
+/* start mid-use */
+renderDet();renderSeg();
+$('src').value=JSON.stringify(SJ,null,2);run();
+}
+</script>
+</body>
+</html>
